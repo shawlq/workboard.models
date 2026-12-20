@@ -6,8 +6,9 @@ ROOT="${ROOT:-/home/atom}"
 MODELS="${MODELS:-${ROOT}/workdir/workboard/models}"
 COMM="${COMM:-${MODELS}/comm}"
 
-echo "==> [mode_chat_image] 停 Sulphur3"
+echo "==> [mode_chat_image] 停 Sulphur3 + Qwen-Image-Edit"
 "${MODELS}/Sulphur3-uncensored/service.sh" stop || true
+"${MODELS}/Qwen-Image-Edit-uncensored/service.sh" stop || true
 sleep 1
 
 echo "==> [mode_chat_image] 起 Qwen3.6-35B"
@@ -27,7 +28,8 @@ for i in $(seq 1 90); do
     bash "${COMM}/configure_webui_mode.sh" chat_image
     bash "${COMM}/mode_status.sh"
     echo
-    echo "WebUI: http://127.0.0.1:12003  → 选 Qwen3.6，开「图像生成」"
+    echo "WebUI: http://127.0.0.1:12003  → 选 Qwen3.6 / Qwen4 / Qwen3.5-9B，开「图像生成」"
+    echo "图像网关: http://127.0.0.1:7862  → 当前 Image 或 Image Edit"
     exit 0
   fi
   sleep 5

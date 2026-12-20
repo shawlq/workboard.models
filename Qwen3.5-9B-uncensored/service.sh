@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Qwen3.5-9B-uncensored 服务管理：./service.sh start|stop|restart|status
+# WebUI 系统提示/简介见 webui_system_prompt.txt、webui_description.txt，用 ./apply_webui_prompt.sh 写入 open-webui
 set -euo pipefail
 cd "$(dirname "$0")"
 # shellcheck source=../comm/lib.sh

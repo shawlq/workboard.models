@@ -13,6 +13,7 @@ LOG_FILE="${LOG_FILE:-${ROOT}/logs/sd-server.log}"
 HOST_PORT="${HOST_PORT:-7860}"
 START_SCRIPT="${START_SCRIPT:-./start.sh}"
 SULPHUR_SERVICE="${SULPHUR_SERVICE:-${MODELS_ROOT}/Sulphur3-uncensored/service.sh}"
+QWEN_IMAGE_EDIT_SERVICE="${QWEN_IMAGE_EDIT_SERVICE:-${MODELS_ROOT}/Qwen-Image-Edit-uncensored/service.sh}"
 
 health_ok() {
   curl -sf --max-time 2 "http://127.0.0.1:${HOST_PORT}/v1/models" >/dev/null 2>&1
@@ -50,6 +51,7 @@ cmd_start() {
   fi
 
   stop_peer_service "${NAME}" "Sulphur3" "${SULPHUR_SERVICE}"
+  stop_peer_service "${NAME}" "Qwen-Image-Edit" "${QWEN_IMAGE_EDIT_SERVICE}"
 
   if ! ensure_executable "${START_SCRIPT}"; then
     echo "${NAME}: start script not found: ${START_SCRIPT}" >&2
@@ -57,6 +59,8 @@ cmd_start() {
   fi
 
   mkdir -p "$(dirname "$LOG_FILE")" "$(dirname "$PID_FILE")"
+  ensure_image_gateway || true
+
   echo "${NAME}: starting via ${START_SCRIPT}..."
   nohup bash "${START_SCRIPT}" >>"${LOG_FILE}" 2>&1 &
   echo $! >"$PID_FILE"
@@ -98,8 +102,8 @@ cmd_stop() {
   fi
   rm -f "$PID_FILE"
 
-  pkill -f '/home/atom/sd-cpp/build/bin/sd-server' 2>/dev/null || true
-  pkill -f 'sd-server --listen' 2>/dev/null || true
+  pkill -f "sd-server --listen-ip .* --listen-port ${HOST_PORT}" 2>/dev/null || true
+  pkill -f "sd-server .*--listen-port ${HOST_PORT}" 2>/dev/null || true
 
   pid=$(pid_from_port "$HOST_PORT")
   if is_pid_running "${pid:-}"; then

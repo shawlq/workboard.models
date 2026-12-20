@@ -11,7 +11,9 @@ PID_FILE="${PID_FILE:-${ROOT}/logs/comfyui-sulphur3.pid}"
 HOST_PORT="${HOST_PORT:-8188}"
 START_SCRIPT="${START_SCRIPT:-./start.sh}"
 QWEN36_SERVICE="${QWEN36_SERVICE:-${MODELS_ROOT}/Qwen3.6-35B-uncensored/service.sh}"
+QWEN4_SERVICE="${QWEN4_SERVICE:-${MODELS_ROOT}/Qwen4-35B-A3B-FP8/service.sh}"
 QWEN_IMAGE_SERVICE="${QWEN_IMAGE_SERVICE:-${MODELS_ROOT}/Qwen-Image-uncensored/service.sh}"
+QWEN_IMAGE_EDIT_SERVICE="${QWEN_IMAGE_EDIT_SERVICE:-${MODELS_ROOT}/Qwen-Image-Edit-uncensored/service.sh}"
 
 health_ok() {
   curl -sf --max-time 2 "http://127.0.0.1:${HOST_PORT}/system_stats" >/dev/null 2>&1
@@ -49,7 +51,9 @@ cmd_start() {
   fi
 
   stop_peer_service "${NAME}" "Qwen3.6-35B" "${QWEN36_SERVICE}"
+  stop_peer_service "${NAME}" "Qwen4-35B" "${QWEN4_SERVICE}"
   stop_peer_service "${NAME}" "Qwen-Image" "${QWEN_IMAGE_SERVICE}"
+  stop_peer_service "${NAME}" "Qwen-Image-Edit" "${QWEN_IMAGE_EDIT_SERVICE}"
 
   if ! ensure_executable "${START_SCRIPT}"; then
     echo "${NAME}: start script not found: ${START_SCRIPT}" >&2

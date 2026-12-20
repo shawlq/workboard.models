@@ -62,3 +62,12 @@ ensure_executable() {
   fi
   [[ -f "${path}" ]]
 }
+
+# WebUI / 聊天模型始终访问 :7862；由网关转到当前 Image 或 Image Edit。
+ensure_image_gateway() {
+  local gw="${COMM_ROOT}/image_gateway.sh"
+  if [[ -f "${gw}" ]]; then
+    chmod +x "${gw}" 2>/dev/null || true
+    bash "${gw}" start
+  fi
+}

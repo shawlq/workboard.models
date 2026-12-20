@@ -14,12 +14,18 @@ MODELS="${MODELS:-${ROOT}/workdir/workboard/models}"
 COMM="${COMM:-${MODELS}/comm}"
 CONTAINER_NAME="${CONTAINER_NAME:-open-webui}"
 COMFY_URL="${COMFY_URL:-http://host.docker.internal:8188}"
-SD_URL="${SD_URL:-http://host.docker.internal:7860/v1}"
+# 聊天模型 / WebUI 始终打到网关 :7862，由网关转发到当前 Image(:7860) 或 Edit(:7861)
+SD_URL="${SD_URL:-http://host.docker.internal:7862/v1}"
+IMAGE_GATEWAY="${IMAGE_GATEWAY:-${COMM}/image_gateway.sh}"
 VIDEO_CONN_ID="${VIDEO_CONN_ID:-sulphur3-comfy}"
 IMAGE_CONN_ID="${IMAGE_CONN_ID:-3237b39e-199a-45b1-97f9-fcbc6b3b2e3f}"
 WORKFLOW_FILE="${WORKFLOW_FILE:-${MODELS}/Sulphur3-uncensored/workflows/sulphur3_webui_video_api.json}"
 PAYLOAD_HOST="${PAYLOAD_HOST:-/tmp/openwebui-mode-config.$$.json}"
 PAYLOAD_CTR="/tmp/openwebui-mode-config.json"
+
+if [[ -x "$IMAGE_GATEWAY" ]] || [[ -f "$IMAGE_GATEWAY" ]]; then
+  bash "$IMAGE_GATEWAY" start || echo "警告: 图像网关启动失败" >&2
+fi
 
 if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; then
   echo "警告: 容器 ${CONTAINER_NAME} 未运行，跳过 WebUI 配置" >&2
@@ -85,7 +91,7 @@ image_conn = {
     "key": "sk-local",
     "config": {
         "enable": True,
-        "capabilities": {"image_generation": True, "image_edit": False},
+        "capabilities": {"image_generation": True, "image_edit": True},
         "model_ids": ["sd-cpp-local"],
         "access_grants": [
             {"principal_type": "user", "principal_id": "*", "permission": "read"}
@@ -93,7 +99,7 @@ image_conn = {
         "auth_type": "bearer",
         "headers": {},
         "size": "1024x1024",
-        "edit_size": "",
+        "edit_size": "1024x1024",
         "steps": 8,
         "api_version": "",
         "params": {},
@@ -116,6 +122,13 @@ updates = {
     "image_generation.openai.api_base_url": sd_url.rstrip("/"),
     "image_generation.openai.api_key": "sk-local",
     "image_generation.model": "sd-cpp-local",
+    "images.edit.enable": True,
+    "images.edit.engine": "openai",
+    "images.edit.model": "sd-cpp-local",
+    "images.edit.size": "1024x1024",
+    "images.edit.openai.api_base_url": sd_url.rstrip("/"),
+    "images.edit.openai.api_key": "sk-local",
+    "images.edit.default_model": f"{image_id}:sd-cpp-local",
 }
 
 # chat_image 时仍保留视频连接，方便下次切回；video 时保留图像连接。
@@ -154,6 +167,54 @@ features["video_generation"] = True
 features["image_generation"] = True
 updates["user.permissions"] = perms
 
+# Chat backends here are text-only vLLM. Keep vision=true so the UI can attach
+# a reference image, but do not send image parts to /v1/chat/completions.
+# Qwen4 / Qwen3.6 / Qwen3.5-9B 都打开图像生成，切换 Image 与 Image Edit 时模型侧无感。
+CHAT_IMAGE_MODELS = [
+    "Qwen/Qwen4-35B-A3B-FP8",
+    "HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive",
+    "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive",
+]
+admin = cur.execute("SELECT id FROM user WHERE role='admin' ORDER BY created_at LIMIT 1").fetchone()
+admin_id = admin[0] if admin else None
+existing = {row[0]: row[1] for row in cur.execute("SELECT id, meta FROM model").fetchall()}
+
+def _enable_image_caps(meta):
+    meta = json.loads(meta) if meta else {}
+    caps = meta.setdefault("capabilities", {})
+    caps["vision"] = True
+    caps["file_upload"] = True
+    caps["image_generation"] = True
+    caps["llm_vision"] = False
+    meta["capabilities"] = caps
+    return meta
+
+for model_id, meta_raw in existing.items():
+    meta = _enable_image_caps(meta_raw)
+    cur.execute(
+        "UPDATE model SET meta=?, updated_at=? WHERE id=?",
+        (json.dumps(meta, ensure_ascii=False), now, model_id),
+    )
+
+if admin_id:
+    for model_id in CHAT_IMAGE_MODELS:
+        if model_id in existing:
+            continue
+        meta = _enable_image_caps({})
+        cur.execute(
+            "INSERT INTO model(id, user_id, base_model_id, name, meta, params, created_at, updated_at, is_active)"
+            " VALUES(?, ?, NULL, ?, ?, ?, ?, ?, 1)",
+            (
+                model_id,
+                admin_id,
+                model_id,
+                json.dumps(meta, ensure_ascii=False),
+                json.dumps({}, ensure_ascii=False),
+                now,
+                now,
+            ),
+        )
+
 for key, value in updates.items():
     # SQLite JSON column: store JSON text
     cur.execute(
@@ -172,12 +233,19 @@ vc = cur.execute("SELECT value FROM config WHERE key='videos.connections'").fetc
 ve = cur.execute("SELECT value FROM config WHERE key='video_generation.enable'").fetchone()
 dm = cur.execute("SELECT value FROM config WHERE key='video_generation.default_model'").fetchone()
 ic = cur.execute("SELECT value FROM config WHERE key='images.connections'").fetchone()
+ie = cur.execute("SELECT value FROM config WHERE key='images.edit.enable'").fetchone()
+ied = cur.execute("SELECT value FROM config WHERE key='images.edit.default_model'").fetchone()
 con.close()
 
 vc_obj = json.loads(vc[0]) if vc and vc[0] else []
+ic_obj = json.loads(ic[0]) if ic and ic[0] else []
+if isinstance(ic_obj, str):
+    ic_obj = json.loads(ic_obj)
+caps = ((ic_obj[0].get("config") or {}).get("capabilities") if ic_obj else None)
 print(f"OK: mode={mode} video_enable={ve[0] if ve else None} default={dm[0] if dm else None}")
 print(f"  videos.connections={len(vc_obj)} id={(vc_obj[0].get('id') if vc_obj else None)}")
-print(f"  images.connections={'yes' if ic and ic[0] else 'no'}")
+print(f"  images.connections={'yes' if ic and ic[0] else 'no'} caps={caps}")
+print(f"  images.edit.enable={ie[0] if ie else None} default={ied[0] if ied else None}")
 PY
 
 echo "==> [configure_webui_mode] ${MODE} 已写入 Open WebUI"

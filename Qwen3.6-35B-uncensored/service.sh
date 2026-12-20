@@ -10,6 +10,7 @@ CONTAINER_NAME="${CONTAINER_NAME:-vllm-qwen36-35b-hauhau-uncensored}"
 HOST_PORT="${HOST_PORT:-8000}"
 START_SCRIPT="${START_SCRIPT:-./start.sh}"
 SULPHUR_SERVICE="${SULPHUR_SERVICE:-${MODELS_ROOT}/Sulphur3-uncensored/service.sh}"
+QWEN4_SERVICE="${QWEN4_SERVICE:-${MODELS_ROOT}/Qwen4-35B-A3B-FP8/service.sh}"
 
 cmd_status() {
   if docker_container_running "${CONTAINER_NAME}"; then
@@ -33,6 +34,7 @@ cmd_start() {
   fi
 
   stop_peer_service "${NAME}" "Sulphur3" "${SULPHUR_SERVICE}"
+  stop_peer_service "${NAME}" "Qwen4-35B" "${QWEN4_SERVICE}"
 
   if ! ensure_executable "${START_SCRIPT}"; then
     echo "${NAME}: start script not found: ${START_SCRIPT}" >&2

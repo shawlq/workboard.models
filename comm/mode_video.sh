@@ -6,9 +6,10 @@ ROOT="${ROOT:-/home/atom}"
 MODELS="${MODELS:-${ROOT}/workdir/workboard/models}"
 COMM="${COMM:-${MODELS}/comm}"
 
-echo "==> [mode_video] 停 Qwen3.6 + Qwen-Image"
+echo "==> [mode_video] 停 Qwen3.6 + Qwen-Image + Qwen-Image-Edit"
 "${MODELS}/Qwen3.6-35B-uncensored/service.sh" stop || true
 "${MODELS}/Qwen-Image-uncensored/service.sh" stop || true
+"${MODELS}/Qwen-Image-Edit-uncensored/service.sh" stop || true
 sleep 2
 
 echo "==> [mode_video] 起 Sulphur3"
