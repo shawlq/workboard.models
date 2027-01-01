@@ -14,10 +14,10 @@ SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-
 IMAGE="${IMAGE:-vllm/vllm-openai:v0.28.0}"
 PORT="${PORT:-8002}"
 
-# BF16 约 18GB；与 Sulphur 共存时默认保守占用统一内存
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-65536}"
-GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.22}"
-MAX_NUM_SEQS="${MAX_NUM_SEQS:-4}"
+# BF16 约 18GB。与 Qwen3.6 共存时收紧 KV：util 0.18、上下文 32k、并发 2。
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-32768}"
+GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.18}"
+MAX_NUM_SEQS="${MAX_NUM_SEQS:-2}"
 
 if [[ ! -f "${MODEL_DIR}/config.json" ]]; then
   echo "错误: 未找到模型目录 ${MODEL_DIR}" >&2
